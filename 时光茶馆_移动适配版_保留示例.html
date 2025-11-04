@@ -1,0 +1,570 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>时光茶馆 · 移动适配版（保留示例）</title>
+  <meta name="description" content="移动端自适应示例，保留语音转录、中译中、板块划分等主要功能（仅展示）。">
+  <!-- TailwindCSS Play CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    // Tailwind 配置与 safelist（保障动态样式）
+    tailwind.config = {
+      safelist: [
+        'bg-indigo-50','bg-amber-50','bg-emerald-50','bg-violet-50','bg-sky-50','bg-yellow-50',
+        'border-indigo-200','border-amber-100','border-emerald-300','border-violet-300','border-sky-300',
+        'bg-indigo-600','text-white','border-indigo-600'
+      ]
+    }
+  </script>
+  <!-- React 18 UMD & ReactDOM -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+  <!-- Babel Standalone (允许在浏览器中直接写 JSX) -->
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <!-- Framer Motion UMD（可选），若加载失败会使用降级包装 -->
+  <script src="https://unpkg.com/framer-motion/dist/framer-motion.umd.js"></script>
+  <style>
+    html,body{background:#f8fafc}
+    :root { --safe-bottom: env(safe-area-inset-bottom); --safe-top: env(safe-area-inset-top); }
+    .scrollbar-hide::-webkit-scrollbar { display: none; }
+    .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="min-h-screen">
+  <div id="root"></div>
+  <noscript class="block p-4 text-center text-red-700">需要浏览器开启 JavaScript 才能运行此界面。</noscript>
+
+  <script type="text/babel">
+    const { useState, useMemo, useEffect } = React;
+
+    // ====== 动画支持（若 framer-motion UMD 存在则使用，否则优雅降级） ======
+    const FM = window['framer-motion'];
+    const motion = FM ? FM.motion : new Proxy({}, { get: () => (props) => <div {...props} /> });
+    const AnimatePresence = FM ? FM.AnimatePresence : ({ children }) => <>{children}</>;
+
+    // ====== 小图标：用 emoji 代替（无第三方依赖） ======
+    const Ico = ({ ch, className = '', label = '' }) => (
+      <span role="img" aria-label={label} className={className} style={{lineHeight:1}}>{ch}</span>
+    );
+
+    const SearchIcon = (p)=> <Ico ch="🔍" {...p}/>;
+    const MicIcon = (p)=> <Ico ch="🎙️" {...p}/>;
+    const StopIcon = (p)=> <Ico ch="⏹️" {...p}/>;
+    const ShieldIcon = (p)=> <Ico ch="🛡️" {...p}/>;
+    const UsersIcon = (p)=> <Ico ch="👥" {...p}/>;
+    const SparklesIcon = (p)=> <Ico ch="✨" {...p}/>;
+    const ChevronRightIcon = (p)=> <Ico ch="›" {...p}/>;
+    const FilterIcon = (p)=> <Ico ch="🧰" {...p}/>;
+    const HeartIcon = (p)=> <Ico ch="❤️" {...p}/>;
+    const BookmarkIcon = (p)=> <Ico ch="🔖" {...p}/>;
+    const MessageIcon = (p)=> <Ico ch="💬" {...p}/>;
+    const BookOpenIcon = (p)=> <Ico ch="📘" {...p}/>;
+    const MusicIcon = (p)=> <Ico ch="🎵" {...p}/>;
+    const FlowerIcon = (p)=> <Ico ch="🌸" {...p}/>;
+    const CalendarIcon = (p)=> <Ico ch="📅" {...p}/>;
+
+    const LISTENING_PLACEHOLDER = '正在模拟聆听，请稍候……';
+    // —— 保留示例：转写文本 ——
+    const SAMPLE_TRANSCRIPTION = `1978年盛夏，外公重新打开了城南的时光茶馆。第一批客人是住在胡同口的郑奶奶，她带着孙女来找人聊天。年轻志愿者小梁端来新煮的龙井，顺手把留声机里的老歌调小声。郑奶奶慢慢讲起那年插队的故事，孙女在旁边把关键的人名和时间记了下来。等到茶香散尽，故事已经写满三页纸，也成了时光茶馆的第一篇“代际故事”。`;
+    const SAMPLE_DURATION = 56;
+
+    // —— 保留示例：中译中文案 —— 
+    const CN2CN_ORIG = `哎，我说囡囡，你妈妈昨天又跟我说了，说你昨晚看书又看到后半夜！这怎么行呢？你应该要早点睡觉！身体是革命的本钱，这个道理你都不懂吗？你看你表哥，当年考研就是熬夜把身体搞垮了，最后差点没考上，你必须得吸取教训！`;
+    const CN2CN_REWRITE = `囡囡，听说你又熬夜了，我很心疼。我和你爸爸/妈妈最在乎的是你的身体，看你这么辛苦，我们很担心。希望你一定要照顾好自己，好好吃饭，好好休息。我们知道你压力大，也在拼命努力，我们为你骄傲，也为你着急。别怕，我们永远支持你。`;
+
+    // ====== 常量数据（保留原有板块与示例帖子） ======
+    const MAIN_BOARDS = {
+      '生活交流区': ['全部','每日闲聊','兴趣角落','怀旧与新潮'],
+      '经验分享区': ['全部','职场与人生建议','婚恋与家庭','生活理财小妙招'],
+      '学习互助区': ['全部','数码课堂','老手艺馆','知识互助'],
+      '故事与记忆区': ['全部','我的年代','成长树洞','家族记忆'],
+      '共创活动区': ['全部','跨代对话周','主题共创','数字互助日'],
+    };
+    const DAILY_TOPICS = [
+      { text: '今天最让你开心/烦恼的一件小事？', main:'生活交流区', sub:'每日闲聊' },
+      { text: '晒一张家常菜，讲讲背后的小故事。', main:'生活交流区', sub:'兴趣角落' },
+      { text: '分享一首让你“穿越时空”的老歌/新曲。', main:'生活交流区', sub:'怀旧与新潮' },
+    ];
+    const needMap = { ask_guidance:'求指导', offer_guidance:'提供指导', seek_companionship:'求陪伴', offer_companionship:'提供陪伴' };
+
+    // —— 为简洁，挑选一部分示例（可按需继续扩充同结构） ——
+    const INIT_POSTS = [
+      {id:'a1',type:'normal',main:'生活交流区',sub:'每日闲聊',name:'王阿姨',role:'senior',city:'上海',need:'offer_companionship',title:'早安，今天阳光刚好，一起云散步吗？',body:'晚上 7-8 点可聊天，聊花草、做菜，也愿意听你吐槽。',tags:['陪伴','园艺'],thanks:12,stars:4,time:'2025-10-28T19:00:00'},
+      {id:'b1',type:'question_card',main:'经验分享区',sub:'职场与人生建议',name:'李想',role:'youth',city:'成都',need:'ask_guidance',title:'第一次与年长同事合作，沟通有技巧吗？',body:'求不冒犯又高效的沟通建议。',tags:['职场','沟通'],thanks:21,stars:8,time:'2025-10-31T09:30:00',accepted:false},
+      {id:'c1',type:'lesson',main:'学习互助区',sub:'数码课堂',name:'Annie',role:'youth',city:'深圳',need:'offer_guidance',title:'给奶奶换智能机：一键上手清单（图文）',body:'字体/图标/常用联系人/诈骗拦截/视频通话',tags:['数码','适老化'],thanks:26,stars:10,time:'2025-10-29T10:10:00'},
+      {id:'d1',type:'story_audio',main:'故事与记忆区',sub:'我的年代',name:'张老师',role:'senior',city:'广州',need:'offer_guidance',title:'那年支教：一封没有寄出的信（录音）',body:'自动转写片段：那时山路十八弯……',tags:['故事','教育'],thanks:52,stars:29,time:'2025-10-19T11:15:00',voice:true},
+      {id:'e1',type:'activity',main:'共创活动区',sub:'跨代对话周',name:'社群小助手',role:'youth',city:'线上',need:'offer_companionship',title:'第 12 期跨代对话周 · 报名配对',body:'互访彼此的生活故事，本周共 20 个配对名额。',tags:['活动','配对'],thanks:6,stars:7,time:'2025-10-30T09:00:00',joined:false},
+    ];
+
+    const initials = (name)=> name.replace(/[^\u4e00-\u9fa5a-zA-Z]/g,'').slice(0,2).toUpperCase() || '友';
+    const fmtTime = (iso)=>{ const d=new Date(iso); const pad=(n)=> String(n).padStart(2,'0'); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}` };
+
+    // ================= 主组件 =================
+    function App(){
+      const [activeMain, setActiveMain] = useState('生活交流区');
+      const [activeSub, setActiveSub] = useState('全部');
+      const [query, setQuery] = useState('');
+      const [onlySenior, setOnlySenior] = useState(false);
+      const [onlyYouth, setOnlyYouth] = useState(false);
+      const [onlyComp, setOnlyComp] = useState(false);
+      const [onlyGuide, setOnlyGuide] = useState(false);
+
+      const [posts, setPosts] = useState(INIT_POSTS);
+      const [thanked, setThanked] = useState(new Set(JSON.parse(localStorage.getItem('thanked')||'[]')));
+      const [starred, setStarred] = useState(new Set(JSON.parse(localStorage.getItem('starred')||'[]')));
+
+      const [myPoints, setMyPoints] = useState(Number(localStorage.getItem('myPoints')||0));
+      const [myBadges, setMyBadges] = useState(JSON.parse(localStorage.getItem('myBadges')||'[]'));
+      const [classroom, setClassroom] = useState(JSON.parse(localStorage.getItem('classroom')||'[]'));
+
+      // 模态
+      const [openCompose, setOpenCompose] = useState(false);
+      const [openPair, setOpenPair] = useState(false);
+      const [openTask, setOpenTask] = useState(false);
+      const [openSafety, setOpenSafety] = useState(false);
+      const [openClassroom, setOpenClassroom] = useState(false);
+      const [openReport, setOpenReport] = useState(false);
+      const [openVoiceModal, setOpenVoiceModal] = useState(false);
+      const [openTranslate, setOpenTranslate] = useState(false);
+
+      // 语音占位
+      const [recording, setRecording] = useState(false);
+      const [recordSec, setRecordSec] = useState(SAMPLE_DURATION);
+      const [voiceTranscription, setVoiceTranscription] = useState(SAMPLE_TRANSCRIPTION);
+      const transcriptionReady = voiceTranscription && voiceTranscription !== LISTENING_PLACEHOLDER;
+
+      useEffect(()=>{
+        if(recording){
+          setVoiceTranscription(LISTENING_PLACEHOLDER);
+          setRecordSec(0);
+          const timer = setInterval(()=> setRecordSec(s=>s+1), 1000);
+          return ()=> clearInterval(timer);
+        }
+        setVoiceTranscription(SAMPLE_TRANSCRIPTION);
+        setRecordSec(SAMPLE_DURATION);
+      }, [recording]);
+
+      useEffect(()=>{ if(!openVoiceModal){ setRecording(false); } }, [openVoiceModal]);
+
+      // 过滤
+      const filtered = useMemo(()=>{
+        let list = posts.filter(p=> p.main===activeMain);
+        if(activeSub!=='全部') list = list.filter(p=> p.sub===activeSub);
+        const q = query.trim().toLowerCase();
+        if(q){ list = list.filter(p=> p.title.toLowerCase().includes(q) || p.body.toLowerCase().includes(q) || (p.tags||[]).join(',').toLowerCase().includes(q) || (p.city||'').toLowerCase().includes(q)); }
+        if(onlySenior && !onlyYouth) list = list.filter(p=> p.role==='senior');
+        else if(onlyYouth && !onlySenior) list = list.filter(p=> p.role==='youth');
+        if(onlyComp && !onlyGuide) list = list.filter(p=> p.need.includes('companionship') || p.sub==='每日闲聊');
+        else if(onlyGuide && !onlyComp) list = list.filter(p=> p.need.includes('guidance') || p.type==='question_card' || p.type==='lesson');
+        return list.sort((a,b)=> new Date(b.time)-new Date(a.time));
+      }, [posts, activeMain, activeSub, query, onlySenior, onlyYouth, onlyComp, onlyGuide]);
+
+      // 勋章
+      useEffect(()=>{
+        const badges=[]; if(myPoints>=5) badges.push('青春助力'); if(myPoints>=15) badges.push('暖心导师'); if(myPoints>=30) badges.push('跨代桥梁');
+        setMyBadges(badges); localStorage.setItem('myPoints', String(myPoints)); localStorage.setItem('myBadges', JSON.stringify(badges));
+      }, [myPoints]);
+
+      const addPoints = (n)=> setMyPoints(p=> p+n);
+      const closeVoiceModal = ()=>{ setOpenVoiceModal(false); setRecording(false); };
+      const handleInsertTranscription = ()=>{
+        if(!transcriptionReady) return;
+        alert('已将示例转写插入正文（演示）。');
+        addPoints(1);
+      };
+
+      const handleAction = (id, action)=> {
+        setPosts(prev=>{
+          const next = prev.map(p=> ({...p}));
+          const idx = next.findIndex(x=> x.id===id); if(idx===-1) return prev;
+          const p = next[idx];
+          if(action==='thank'){
+            if(!thanked.has(id)){
+              p.thanks = (p.thanks||0)+1; const t = new Set(thanked); t.add(id); setThanked(t); localStorage.setItem('thanked', JSON.stringify(Array.from(t))); addPoints(1);
+            }
+          }
+          if(action==='star'){
+            const s = new Set(starred); if(s.has(id)){ s.delete(id); p.stars=Math.max(0,(p.stars||0)-1); } else { s.add(id); p.stars=(p.stars||0)+1; addPoints(1);} setStarred(s); localStorage.setItem('starred', JSON.stringify(Array.from(s)));
+          }
+          if(action==='want-answer'){ alert('已记录你想回答此提问卡（示意）。'); addPoints(1); }
+          if(action==='accept'){ if(!p.accepted){ p.accepted=true; addPoints(2);} }
+          if(action==='to-classroom'){
+            const item = { title:p.title, summary:p.body.slice(0,120)+'…', tags:p.tags||[] };
+            const list = [item, ...classroom]; setClassroom(list); localStorage.setItem('classroom', JSON.stringify(list)); alert('已沉淀到数字教室！'); addPoints(1);
+          }
+          if(action==='join'){ p.joined = !p.joined; if(p.joined) addPoints(1); }
+          if(action==='checkin'){ alert('签到成功（示意）'); addPoints(1); }
+          return next;
+        });
+      };
+
+      const TopWidgets = ()=>{
+        const wrapCls = 'rounded-2xl border bg-gradient-to-br from-indigo-50 to-white p-4 shadow-sm';
+        const idx = (new Date().getDate()) % DAILY_TOPICS.length;
+        return (
+          <div className="space-y-3">
+            {activeMain==='生活交流区' && (
+              <div className={wrapCls}>
+                <div className="flex items-center gap-2 text-indigo-700 font-semibold">🌞 每日话题引导</div>
+                <div className="mt-1 text-sm text-gray-700">{DAILY_TOPICS[idx].text}</div>
+                <div className="mt-3 flex items-center gap-2">
+                  <button className="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-sm" onClick={()=> alert('打开发布面板（演示）')}>写回应</button>
+                  <span className="text-xs text-gray-500">系统发起 · {DAILY_TOPICS[idx].sub}</span>
+                </div>
+              </div>
+            )}
+
+            {activeMain==='经验分享区' && (
+              <div className="grid md:grid-cols-2 gap-3">
+                <div className={wrapCls}>
+                  <div className="flex items-center gap-2 text-amber-700 font-semibold">🏅 经验之星</div>
+                  <div className="mt-2 grid gap-2">
+                    {posts.filter(p=>p.main==='经验分享区' && p.role==='senior').sort((a,b)=>b.thanks-a.thanks).slice(0,3).map(t=> (
+                      <div key={t.id} className="rounded-xl border bg-white p-3">
+                        <div className="text-sm font-medium">{t.name} <span className="ml-2 rounded-full bg-amber-50 text-amber-700 text-[11px] px-2 py-0.5">经验之星</span></div>
+                        <div className="mt-1 text-xs text-gray-500 line-clamp-1">{t.title}</div>
+                        <div className="mt-1 text-[11px] text-gray-400">感谢 {t.thanks}</div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+                <div className={wrapCls}>
+                  <div className="flex items-center gap-2 text-fuchsia-700 font-semibold">📝 青年提问卡</div>
+                  <div className="mt-1 text-sm text-gray-700">青年发布提问卡，长辈点击「想回答」</div>
+                  <button onClick={()=> alert('打开“发提问卡”（演示）')} className="mt-3 px-3 py-1.5 rounded-lg bg-fuchsia-600 text-white text-sm">发提问卡</button>
+                </div>
+              </div>
+            )}
+          </div>
+        );
+      };
+
+      return (
+        <div className="min-h-screen">
+          {/* 顶部栏（移动优先） */}
+          <header className="sticky top-0 z-40 bg-white/90 backdrop-blur border-b">
+            <div className="max-w-screen-md mx-auto px-4 py-2 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-xl bg-gray-900 text-white grid place-items-center text-sm font-bold">茶</div>
+                <div className="font-semibold">时光茶馆</div>
+              </div>
+              <div className="flex items-center gap-2">
+                <button className="px-3 py-1.5 rounded-lg border text-sm flex items-center gap-1" onClick={()=> setOpenVoiceModal(true)}><MicIcon/> 语音</button>
+                <button className="px-3 py-1.5 rounded-lg border text-sm" onClick={()=> setOpenTranslate(true)}>中译中</button>
+              </div>
+            </div>
+            <div className="max-w-screen-md mx-auto px-4 pb-2">
+              <div className="relative">
+                <input className="w-full rounded-xl border bg-white px-10 py-2 text-sm" placeholder="搜索帖子、问题或关键词（展示）" value={query} onChange={(e)=> setQuery(e.target.value) }/>
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"><SearchIcon/></span>
+              </div>
+              {/* 主/子板块标签（横向滚动） */}
+              <div className="mt-2 flex gap-2 overflow-x-auto scrollbar-hide">
+                {Object.keys(MAIN_BOARDS).map(k => (
+                  <button key={k}
+                    onClick={()=> { setActiveMain(k); setActiveSub('全部'); }}
+                    className={`px-3 py-1.5 rounded-full border text-sm whitespace-nowrap ${activeMain===k ? 'bg-gray-900 text-white border-gray-900' : 'bg-white'}`}
+                  >{k}</button>
+                ))}
+              </div>
+              <div className="mt-2 flex gap-2 overflow-x-auto scrollbar-hide">
+                {(MAIN_BOARDS[activeMain]||[]).map(s => (
+                  <button key={s}
+                    onClick={()=> setActiveSub(s)}
+                    className={`px-3 py-1.5 rounded-full border text-xs whitespace-nowrap ${activeSub===s ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white'}`}
+                  >{s}</button>
+                ))}
+              </div>
+            </div>
+          </header>
+
+          {/* 内容区：移动端单列，桌面端三栏 */}
+          <main className="max-w-screen-md mx-auto px-4 py-3 grid grid-cols-1 md:grid-cols-12 md:gap-4">
+            {/* 左侧（移动隐藏） */}
+            <aside className="hidden md:block md:col-span-3 space-y-4">
+              <div className="bg-white rounded-2xl p-4 shadow-sm border">
+                <nav className="flex flex-col gap-2">
+                  {Object.keys(MAIN_BOARDS).map((key)=> (
+                    <button key={key} onClick={()=>{ setActiveMain(key); setActiveSub('全部'); }} className={`text-left p-3 rounded-xl transition-all border ${activeMain===key ? 'bg-indigo-50 border-indigo-200 shadow-sm' : 'hover:bg-gray-50 border-gray-200'}`}>
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <div className="text-sm font-medium flex items-center gap-2">
+                            { key==='生活交流区' && <FlowerIcon/> }
+                            { key==='经验分享区' && <BookOpenIcon/> }
+                            { key==='学习互助区' && <SparklesIcon/> }
+                            { key==='故事与记忆区' && <MusicIcon/> }
+                            { key==='共创活动区' && <CalendarIcon/> }
+                            {key}
+                          </div>
+                          <div className="text-xs text-gray-500 mt-0.5">
+                            { key==='生活交流区' && '日常闲聊·兴趣分享·语音留言' }
+                            { key==='经验分享区' && '职场与人生·婚恋家庭·理财建议' }
+                            { key==='学习互助区' && '数码课堂·老手艺·知识互助' }
+                            { key==='故事与记忆区' && '口述历史·温情故事·家族记忆' }
+                            { key==='共创活动区' && '跨代对话·主题共创·数字互助日' }
+                          </div>
+                        </div>
+                        <span className="text-gray-400 text-sm"><ChevronRightIcon/></span>
+                      </div>
+                    </button>
+                  ))}
+                </nav>
+              </div>
+            </aside>
+
+            {/* 主列 */}
+            <section className="md:col-span-6">
+              <div className="rounded-2xl border bg-white p-4 shadow-sm">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h2 className="text-base font-semibold">{activeMain}</h2>
+                    <p className="text-xs text-gray-500">
+                      { activeMain==='生活交流区' && '日常闲聊·兴趣分享·语音留言' }
+                      { activeMain==='经验分享区' && '职场与人生·婚恋家庭·理财建议' }
+                      { activeMain==='学习互助区' && '数码课堂·老手艺·知识互助' }
+                      { activeMain==='故事与记忆区' && '口述历史·温情故事·家族记忆' }
+                      { activeMain==='共创活动区' && '跨代对话·主题共创·数字互助日' }
+                    </p>
+                  </div>
+                  <div className="hidden md:flex items-center gap-3">
+                    <button className="px-3 py-1.5 rounded-lg border text-sm" onClick={()=> setOpenVoiceModal(true)}><MicIcon/> 语音助手</button>
+                    <button className="px-3 py-1.5 rounded-lg border text-sm" onClick={()=> setOpenTranslate(true)}>中译中</button>
+                    <button className="px-3 py-1.5 rounded-lg border text-sm"><FilterIcon/> 筛选</button>
+                  </div>
+                </div>
+
+                {/* 顶部挂件（示例） */}
+                <div className="mt-3"><TopWidgets/></div>
+
+                {/* 帖子流 */}
+                <div className="mt-3 grid gap-3">
+                  <AnimatePresence mode="popLayout">
+                    {filtered.map(p=> (
+                      <motion.div key={p.id} initial={{opacity:0,y:6}} animate={{opacity:1,y:0}} exit={{opacity:0}} transition={{duration:.25}}>
+                        <PostCard p={p} thanked={thanked} starred={starred} onAction={handleAction} />
+                      </motion.div>
+                    ))}
+                  </AnimatePresence>
+
+                  {!filtered.length && (
+                    <div className="rounded-xl border p-6 text-sm text-gray-500 bg-gray-50">
+                      暂无内容。试试修改筛选。
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="mt-4 grid grid-cols-1 md:grid-cols-3 gap-3">
+                <InfoCard title="每周主题" content="本周：数码互助 · 我教你拍照，你教我修图" />
+                <InfoCard title="热门话题" content="怀旧音乐、家庭理财、智能手机入门" />
+                <InfoCard title="配对推荐" content="为你推荐：李奶奶（书法爱好者）" />
+              </div>
+            </section>
+
+            {/* 右侧（移动隐藏） */}
+            <aside className="hidden md:block md:col-span-3 space-y-4">
+              <div className="rounded-2xl border bg-white p-4 shadow-sm">
+                <h3 className="text-sm font-medium">新手指引</h3>
+                <ol className="mt-3 text-sm text-gray-600 list-decimal list-inside space-y-1">
+                  <li>完善个人资料，添加兴趣标签</li>
+                  <li>开启语音功能（适合长辈）</li>
+                  <li>每周参与一次互教活动</li>
+                </ol>
+              </div>
+              <div className="rounded-2xl border bg-white p-4 shadow-sm">
+                <h3 className="text-sm font-medium">奖励与徽章</h3>
+                <div className="mt-3 flex flex-wrap gap-2 text-xs">
+                  <span className="px-3 py-1 rounded-full bg-gray-100">暖心导师</span>
+                  <span className="px-3 py-1 rounded-full bg-gray-100">数字小能手</span>
+                  <span className="px-3 py-1 rounded-full bg-gray-100">跨代之星</span>
+                </div>
+              </div>
+              <div className="rounded-2xl border bg-white p-4 shadow-sm">
+                <h3 className="text-sm font-medium">数字教室</h3>
+                <p className="text-xs text-gray-500 mt-1">高赞问答沉淀为结构化教程</p>
+                <button className="mt-3 px-3 py-1.5 rounded-lg bg-gray-900 text-white text-sm"><BookOpenIcon/> 打开</button>
+              </div>
+            </aside>
+          </main>
+
+          {/* 底部导航（移动端） */}
+          <nav className="md:hidden sticky bottom-0 z-40 bg-white/95 backdrop-blur border-t">
+            <div className="max-w-screen-md mx-auto px-4 py-2 grid grid-cols-4 text-center text-xs">
+              <button className="flex flex-col items-center gap-1 text-gray-900">🏠 首页</button>
+              <button className="flex flex-col items-center gap-1 text-gray-600" onClick={()=> alert('打开发布面板（演示）')}>➕ 发布</button>
+              <button className="flex flex-col items-center gap-1 text-gray-600" onClick={()=> setOpenVoiceModal(true)}>🎤 语音</button>
+              <button className="flex flex-col items-center gap-1 text-gray-600" onClick={()=> setOpenTranslate(true)}>✨ 中译中</button>
+            </div>
+            <div style={{height:'var(--safe-bottom)'}}></div>
+          </nav>
+
+          <footer className="hidden md:block mt-6 pb-10 text-center text-sm text-gray-400">
+            © 时光茶馆 · 移动适配示意界面（仅展示）
+          </footer>
+
+          {/* ===== Modals ===== */}
+          <Modal open={openVoiceModal} onClose={closeVoiceModal} title="语音转写助手">
+            <div className="space-y-4">
+              <div>
+                <div className="text-xs text-gray-500 mb-2">转录结果预览（示例）</div>
+                <textarea
+                  readOnly
+                  value={voiceTranscription}
+                  className="w-full min-h-[160px] rounded-lg border bg-slate-50 px-3 py-2 text-sm leading-relaxed"
+                />
+              </div>
+              <div className="flex items-center gap-3">
+                <button onClick={()=> setRecording(r=>!r)} type="button" className={`px-3 py-2 rounded-lg flex items-center gap-2 ${recording ? 'bg-red-500 text-white' : 'border'}`}>
+                  {recording ? <StopIcon/> : <MicIcon/>}
+                  <span className="text-sm">{recording ? '停止录音' : '开始录音'}</span>
+                </button>
+                <div className="text-xs text-gray-500">
+                  {recording ? `正在模拟录音 · 第 ${recordSec}s 秒` : (transcriptionReady ? `示例音频约 ${SAMPLE_DURATION} 秒` : '等待生成转写')}
+                </div>
+              </div>
+              <div className="flex justify-end gap-2">
+                <button onClick={closeVoiceModal} type="button" className="px-3 py-2 rounded-lg border text-sm">关闭</button>
+                <button onClick={()=>{ handleInsertTranscription(); closeVoiceModal(); }} type="button" className="px-3 py-2 rounded-lg bg-indigo-600 text-white text-sm" disabled={!transcriptionReady}>插入到正文</button>
+              </div>
+            </div>
+          </Modal>
+
+          <Modal open={openTranslate} onClose={()=> setOpenTranslate(false)} title="中译中 · 语气润色">
+            <div className="space-y-3">
+              <p className="text-xs text-gray-500">少一点说教，多一份真诚。</p>
+              <div className="grid md:grid-cols-2 gap-3">
+                <Field label="原句">
+                  <textarea
+                    defaultValue={CN2CN_ORIG}
+                    className="w-full min-h-[180px] rounded-lg border bg-white px-3 py-2 text-sm leading-relaxed"
+                  />
+                </Field>
+                <Field label="润色后">
+                  <textarea
+                    readOnly
+                    value={CN2CN_REWRITE}
+                    className="w-full min-h-[180px] rounded-lg border bg-slate-50 px-3 py-2 text-sm leading-relaxed"
+                  />
+                </Field>
+              </div>
+              <div className="flex items-center justify-end">
+                <div className="flex gap-2">
+                  <button className="px-3 py-2 rounded-lg bg-indigo-600 text-white text-sm" type="button">翻译</button>
+                  <button className="px-3 py-2 rounded-lg border text-sm" onClick={()=> setOpenTranslate(false)}>关闭</button>
+                </div>
+              </div>
+            </div>
+          </Modal>
+        </div>
+      );
+    }
+
+    // ===== 子组件 =====
+    function InfoCard({ title, content }){
+      return (
+        <div className="p-4 rounded-2xl border bg-white shadow-sm">
+          <div className="text-sm font-semibold">{title}</div>
+          <div className="mt-2 text-xs text-gray-600">{content}</div>
+        </div>
+      );
+    }
+
+    function Field({ label, children }){
+      return (
+        <label className="block">
+          <div className="text-xs text-gray-600 mb-1">{label}</div>
+          {children}
+        </label>
+      );
+    }
+
+    function Modal({ open, onClose, title, children }){
+      useEffect(()=>{
+        if(!open) return; const fn=(e)=>{ if(e.key==='Escape') onClose&&onClose(); }; window.addEventListener('keydown', fn); return ()=> window.removeEventListener('keydown', fn);
+      }, [open]);
+      if(!open) return null;
+      return (
+        <AnimatePresence>
+          <motion.div initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0}} className="fixed inset-0 z-[60] bg-black/30 backdrop-blur-sm grid place-items-end md:place-items-center p-0 md:p-4">
+            {/* 移动端 bottom-sheet，桌面居中弹窗 */}
+            <motion.div initial={{y:24,opacity:0}} animate={{y:0,opacity:1}} exit={{y:24,opacity:0}} transition={{type:'spring', stiffness:260, damping:24}} className="w-full md:max-w-2xl rounded-t-2xl md:rounded-2xl bg-white shadow-xl border">
+              <div className="p-4 md:p-5 border-b"><div className="text-base font-semibold">{title}</div></div>
+              <div className="p-4 md:p-5">{children}</div>
+              <div className="md:hidden" style="height:var(--safe-bottom)"></div>
+            </motion.div>
+          </motion.div>
+        </AnimatePresence>
+      );
+    }
+
+    function VoiceButton({ recording, recordSec, transcriptionReady, onOpen }){
+      const status = recording
+        ? `正在录音 · 第 ${recordSec}s 秒`
+        : (transcriptionReady ? '示例转写' : '支持语音+转写');
+      return (
+        <div className="flex items-center gap-3">
+          <button onClick={onOpen} className={`px-3 py-2 rounded-lg flex items-center gap-2 ${recording ? 'bg-red-500 text-white' : 'border'}`}>
+            {recording ? <StopIcon/> : <MicIcon/>}
+            <div className="text-sm">{recording ? '模拟录音中' : '语音助手'}</div>
+          </button>
+          <div className="text-xs text-gray-500">{status}</div>
+        </div>
+      );
+    }
+
+    function PostCard({ p, thanked, starred, onAction }){
+      const roleBadge = p.role==='senior'
+        ? <span className="ml-2 text-[11px] px-2 py-0.5 rounded-full bg-fuchsia-50 text-fuchsia-700 border border-fuchsia-100">长辈</span>
+        : <span className="ml-2 text-[11px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-100">青年</span>;
+      const typeCls = p.type==='question_card' ? 'border-amber-300 bg-amber-50' : p.type==='lesson' ? 'border-emerald-300 bg-emerald-50' : p.type==='story_audio' ? 'border-violet-300 bg-violet-50' : p.type==='activity' ? 'border-sky-300 bg-sky-50' : 'border-gray-200 bg-white';
+      return (
+        <article className={`rounded-2xl border ${typeCls} p-4 shadow-sm`}>
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-gray-100 grid place-items-center text-xs font-semibold">{initials(p.name)}</div>
+              <div>
+                <div className="text-sm font-semibold">{p.name} {roleBadge}</div>
+                <div className="text-xs text-gray-500">{p.title} {p.expert && <span className="ml-2 rounded-full bg-amber-100 text-amber-800 text-[11px] px-1.5">经验之星</span>}</div>
+              </div>
+            </div>
+            <div className="text-[11px] text-gray-500 text-right leading-4">· {p.city||'线上'}<br/>{fmtTime(p.time)}</div>
+          </div>
+          <p className="mt-3 text-[13px] text-gray-700 leading-relaxed">{p.body}</p>
+          <div className="mt-2 flex flex-wrap gap-2 text-[11px]">
+            {(p.tags||[]).map((t,i)=> <span key={i} className="px-2 py-0.5 rounded-full bg-white border">#{t}</span>)}
+            <span className="ml-auto text-[11px] text-indigo-700 px-2 py-0.5 rounded-full bg-indigo-50 border border-indigo-100">{needMap[p.need]||'交流'}</span>
+          </div>
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            <button onClick={()=> onAction(p.id,'thank')} disabled={thanked.has(p.id)} className={`px-3 py-1.5 rounded-lg text-sm flex items-center justify-center gap-1 ${thanked.has(p.id)?'bg-gray-200 cursor-not-allowed':'bg-gray-900 text-white'}`}>
+              <HeartIcon/> 感谢 <span className="opacity-70">({p.thanks||0})</span>
+            </button>
+            <button onClick={()=> onAction(p.id,'star')} className={`px-3 py-1.5 rounded-lg text-sm border flex items-center justify-center gap-1 ${starred.has(p.id)?'bg-yellow-50 border-yellow-200 text-yellow-700':''}`}>
+              <BookmarkIcon/> 收藏 <span className="opacity-60">({p.stars||0})</span>
+            </button>
+            {p.type==='question_card' ? (
+              <>
+                <button className="px-3 py-1.5 rounded-lg text-sm bg-amber-600 text-white" onClick={()=> onAction(p.id,'want-answer')}>想回答</button>
+                <button className="px-3 py-1.5 rounded-lg text-sm border" onClick={()=> onAction(p.id,'accept')} disabled={p.accepted}>{p.accepted? '已解决':'设为已解决'}</button>
+              </>
+            ) : p.type==='lesson' ? (
+              <button className="px-3 py-1.5 rounded-lg text-sm border col-span-2" onClick={()=> onAction(p.id,'to-classroom')}>沉淀为教程</button>
+            ) : p.type==='activity' ? (
+              <>
+                <button className="px-3 py-1.5 rounded-lg text-sm bg-sky-600 text-white" onClick={()=> onAction(p.id,'join')}>{p.joined? '已报名':'报名活动'}</button>
+                <button className="px-3 py-1.5 rounded-lg text-sm border" onClick={()=> onAction(p.id,'checkin')}>签到</button>
+              </>
+            ) : (
+              <button className="px-3 py-1.5 rounded-lg text-sm border col-span-2" onClick={()=> window.dispatchEvent(new CustomEvent('open-report'))}>举报</button>
+            )}
+          </div>
+        </article>
+      );
+    }
+
+    // 挂载
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App/>);
+  </script>
+</body>
+</html>
