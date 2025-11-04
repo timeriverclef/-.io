@@ -44,6 +44,20 @@
       /* 桌面也能好看：居中窄屏 */
       .app-wrap { max-width: 420px; margin: 0 auto; }
     }
+  
+    /* 关怀模式：整体放大字体（REM 基准提升） */
+    html[data-care="on"] { font-size: 18px; line-height: 1.6; }
+    /* 常见像素字号的补偿（避免太小） */
+    html[data-care="on"] .text-[10px]{ font-size: .8rem !important; }
+    html[data-care="on"] .text-[11px]{ font-size: .85rem !important; }
+    html[data-care="on"] .text-xs{ font-size: .9rem !important; }
+    html[data-care="on"] .text-sm{ font-size: 1rem !important; }
+
+  
+    /* 关怀模式：底部导航的字体和图标更大 */
+    html[data-care="on"] nav .tab-label { font-size: 1.05rem !important; }
+    html[data-care="on"] nav .text-xl { font-size: 1.5rem !important; }
+
   </style>
 </head>
 <body class="min-h-[100dvh]">
@@ -56,6 +70,7 @@
     // ===== 图标（Emoji 免依赖） =====
     const I = ({ ch, label, className='' }) => <span role="img" aria-label={label||''} className={className} style={{lineHeight:1}}>{ch}</span>;
     const Icon = {
+      font: (p)=> <I ch="🅰️" {...p}/>,
       home: (p)=> <I ch="🏠" {...p}/>,
       plus: (p)=> <I ch="➕" {...p}/>,
       mic:  (p)=> <I ch="🎙️" {...p}/>,
@@ -105,6 +120,13 @@
       const [openCompose, setOpenCompose] = useState(false);
       const [openVoice, setOpenVoice] = useState(false);
       const [openTranslate, setOpenTranslate] = useState(false);
+
+      // 关怀模式：放大字体
+      const [careMode, setCareMode] = useState(false);
+      useEffect(()=>{
+        if(careMode){ document.documentElement.setAttribute('data-care','on'); }
+        else { document.documentElement.removeAttribute('data-care'); }
+      }, [careMode]);
 
       const [recording, setRecording] = useState(false);
       const [recordSec, setRecordSec] = useState(SAMPLE_DURATION);
@@ -175,6 +197,7 @@
               </div>
               <button className="tap p-2 rounded-lg border" onClick={()=> setOpenTranslate(true)} title="中译中/润色"><Icon.translate/></button>
               <button className="tap p-2 rounded-lg border" onClick={()=> setOpenVoice(true)} title="语音助手"><Icon.mic/></button>
+              <button className={"tap px-3 py-1.5 rounded-lg border text-xs " + (careMode ? 'bg-gray-900 text-white' : '')} onClick={()=> setCareMode(v=>!v)} title="关怀模式"><Icon.font/> 关怀</button>
             </div>
 
             {/* 搜索框 */}
@@ -334,7 +357,7 @@
       return (
         <button onClick={onClick} className={"tap flex flex-col items-center justify-center py-2.5 " + (active ? 'text-gray-900' : 'text-gray-500')}>
           <div className="text-xl">{children}</div>
-          <div className="text-[11px] mt-1">{label}</div>
+          <div className="text-[11px] mt-1 tab-label">{label}</div>
         </button>
       );
     }
